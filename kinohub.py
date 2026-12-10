@@ -1090,13 +1090,25 @@ async def health(request: web.Request):
     return web.Response(text="ok")
 
 
+async def index_page(request: web.Request):
+    base = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(base, "web", "index.html"), os.path.join(base, "index.html")):
+        if os.path.isfile(path):
+            return web.FileResponse(path)
+    return web.Response(text="index.html topilmadi", status=404)
+
+
 def build_web_app() -> web.Application:
     app = web.Application()
+    app.router.add_get("/", index_page)
+    app.router.add_get("/index.html", index_page)
     app.router.add_get("/health", health)
     app.router.add_get("/api/movies", api_movies)
     app.router.add_get("/api/genres", api_genres)
     app.router.add_get("/api/bot", api_bot_username)
-    app.router.add_static("/", path=os.path.join(os.path.dirname(__file__), "web"), name="web")
+    web_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+    if os.path.isdir(web_dir):
+        app.router.add_static("/static", path=web_dir, name="web")
     return app
 
 
