@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Kino katalogi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #0f0f0f;
+    --muted: #6b7280;
+    --card: #f4f4f5;
+    --accent: #2563eb;
+    --border: #e5e7eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115;
+      --text: #f4f4f5;
+      --muted: #9ca3af;
+      --card: #1a1d23;
+      --accent: #3b82f6;
+      --border: #272a31;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1115;
+    --text: #f4f4f5;
+    --muted: #9ca3af;
+    --card: #1a1d23;
+    --accent: #3b82f6;
+    --border: #272a31;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  header {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    background: var(--bg);
+    padding: 14px 16px 10px;
+    z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  .search {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 15px;
+  }
+  .genres {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin-top: 10px;
+    padding-bottom: 4px;
+  }
+  .genre-pill {
+    flex: none;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .genre-pill.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  main { padding: 12px 16px 24px; }
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .movie {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .movie-title { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .movie-meta { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .movie-desc { font-size: 13px; color: var(--text); opacity: .85; margin-bottom: 10px; }
+  .open-btn {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+  }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Kino katalogi</h1>
+  <input class="search" id="search" placeholder="Kino nomini qidirish..." />
+  <div class="genres" id="genres"></div>
+</header>
+<main>
+  <div class="list" id="list"></div>
+</main>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  if (tg.colorScheme) document.documentElement.setAttribute('data-theme', tg.colorScheme);
+}
+
+let botUsername = '';
+let activeGenre = '';
+
+async function loadBotUsername() {
+  try {
+    const r = await fetch('/api/bot');
+    const d = await r.json();
+    botUsername = d.username || '';
+  } catch (e) {}
+}
+
+async function loadGenres() {
+  try {
+    const r = await fetch('/api/genres');
+    const genres = await r.json();
+    const el = document.getElementById('genres');
+    el.innerHTML = '';
+    const all = document.createElement('div');
+    all.className = 'genre-pill active';
+    all.textContent = 'Barchasi';
+    all.onclick = () => { activeGenre = ''; setActivePill(all); loadMovies(); };
+    el.appendChild(all);
+    genres.forEach(g => {
+      const pill = document.createElement('div');
+      pill.className = 'genre-pill';
+      pill.textContent = g;
+      pill.onclick = () => { activeGenre = g; setActivePill(pill); loadMovies(); };
+      el.appendChild(pill);
+    });
+  } catch (e) {}
+}
+
+function setActivePill(target) {
+  document.querySelectorAll('.genre-pill').forEach(p => p.classList.remove('active'));
+  target.classList.add('active');
+}
+
+async function loadMovies() {
+  const search = document.getElementById('search').value.trim();
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (activeGenre) params.set('genre', activeGenre);
+
+  const r = await fetch('/api/movies?' + params.toString());
+  const movies = await r.json();
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+
+  if (!movies.length) {
+    list.innerHTML = '<div class="empty">Hech narsa topilmadi</div>';
+    return;
+  }
+
+  movies.forEach(m => {
+    const card = document.createElement('div');
+    card.className = 'movie';
+    card.innerHTML = `
+      <div class="movie-title">${escapeHtml(m.title)}</div>
+      <div class="movie-meta">${m.genre ? escapeHtml(m.genre) + ' · ' : ''}${m.year || ''} · 👁 ${m.views}</div>
+      ${m.description ? `<div class="movie-desc">${escapeHtml(m.description)}</div>` : ''}
+      <a class="open-btn" href="#" data-code="${m.code}">Botda ochish</a>
+    `;
+    card.querySelector('.open-btn').addEventListener('click', (e) => {
+      e.preventDefault();
+      openInBot(m.code);
+    });
+    list.appendChild(card);
+  });
+}
+
+function openInBot(code) {
+  if (!botUsername) return;
+  const url = `https://t.me/${botUsername}?start=m_${code}`;
+  if (tg && tg.openTelegramLink) {
+    tg.openTelegramLink(url);
+  } else {
+    window.open(url, '_blank');
+  }
+}
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+let searchTimer;
+document.getElementById('search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadMovies, 300);
+});
+
+loadBotUsername();
+loadGenres();
+loadMovies();
+</script>
+</body>
+</html>
